@@ -32,6 +32,19 @@ object OrientationLock {
     }
 
     /**
+     * Clears the enabled pref and stops the overlay service: the cheap half of
+     * [release], safe to call on the main thread.
+     */
+    fun detachOverlay(context: Context) {
+        setEnabled(context, false)
+        try {
+            context.stopService(Intent(context, OrientationOverlayService::class.java))
+        } catch (e: Throwable) {
+            Log.w(TAG, "stopService failed: ${e.message}")
+        }
+    }
+
+    /**
      * Persists landscape rotation settings. The previous values are captured
      * once, before the first change, through Settings.System when "Modify
      * system settings" is granted, and through the privileged shell otherwise.
@@ -39,6 +52,7 @@ object OrientationLock {
      * leave the device stuck in landscape. Returns true when the lock is in
      * effect.
      */
+    @Synchronized
     fun applyRotationSettings(context: Context, landscape: Boolean): Boolean {
         if (!landscape) {
             restoreRotationSettings(context)
@@ -60,11 +74,18 @@ object OrientationLock {
     /**
      * Puts the rotation settings back to what they were before Force Landscape
      * was applied. A no-op when nothing was captured or it was already restored,
-     * so reset paths can call it more than once safely.
+     * so reset paths can call it more than once safely, from any thread.
      */
+    @Synchronized
     fun restoreRotationSettings(context: Context) {
         val p = prefs(context)
         if (!p.getBoolean(KEY_APPLIED, false)) return
+        if (!p.contains(KEY_SAVED_ACCELEROMETER) || !p.contains(KEY_SAVED_USER_ROTATION)) {
+            // Never guess the user's settings: drop the flag instead of writing 1/0.
+            Log.e(TAG, "Rotation marked applied but the saved values are gone; clearing")
+            p.edit().putBoolean(KEY_APPLIED, false).apply()
+            return
+        }
         try {
             val accel = p.getInt(KEY_SAVED_ACCELEROMETER, 1)
             val user = p.getInt(KEY_SAVED_USER_ROTATION, 0)
@@ -101,8 +122,12 @@ object OrientationLock {
             return Settings.System.getInt(cr, Settings.System.ACCELEROMETER_ROTATION, 1) to
                 Settings.System.getInt(cr, Settings.System.USER_ROTATION, 0)
         }
-        val accel = shellSetting(context, "accelerometer_rotation") ?: return null
-        val user = shellSetting(context, "user_rotation") ?: return null
+        val accel = shellSetting(context, "accelerometer_rotation")
+        val user = shellSetting(context, "user_rotation")
+        if (accel == null || user == null) {
+            Log.w(TAG, "Cannot read rotation settings: no settings write access and no usable shell")
+            return null
+        }
         return accel to user
     }
 
@@ -114,9 +139,9 @@ object OrientationLock {
     private fun writeRotation(context: Context, accel: Int, user: Int): Boolean {
         if (Settings.System.canWrite(context)) {
             val cr = context.contentResolver
-            Settings.System.putInt(cr, Settings.System.ACCELEROMETER_ROTATION, accel)
-            Settings.System.putInt(cr, Settings.System.USER_ROTATION, user)
-            return true
+            val okAccel = Settings.System.putInt(cr, Settings.System.ACCELEROMETER_ROTATION, accel)
+            val okUser = Settings.System.putInt(cr, Settings.System.USER_ROTATION, user)
+            return okAccel && okUser
         }
         val result = ShizukuDisplayManager.runPrivilegedShell(
             context,
@@ -130,12 +155,7 @@ object OrientationLock {
      * service, and puts the rotation settings back as they were.
      */
     fun release(context: Context) {
-        setEnabled(context, false)
-        try {
-            context.stopService(Intent(context, OrientationOverlayService::class.java))
-        } catch (e: Throwable) {
-            Log.w(TAG, "stopService failed: ${e.message}")
-        }
+        detachOverlay(context)
         restoreRotationSettings(context)
     }
 }
