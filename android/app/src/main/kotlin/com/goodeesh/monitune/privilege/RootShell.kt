@@ -59,17 +59,23 @@ class RootShell(@Suppress("UNUSED_PARAMETER") private val context: Context) {
         return null
     }
 
+    /** Exit code plus captured output of one root command. */
+    data class Result(val exitCode: Int, val output: String)
+
     fun hasRoot(): Boolean {
         cachedRootState?.let { return it }
         val su = findSuPath() ?: return false
-        val result = runCatching { execSync(su, "id -u") }.getOrDefault("")
-        val hasRoot = result.trim() == "0"
+        val result = runCatching { execSync(su, "id -u") }.getOrNull()
+        val hasRoot = result != null && result.exitCode == 0 && result.output.trim() == "0"
         cachedRootState = hasRoot
         Log.i(TAG, "Root check: $hasRoot (su=$su)")
         return hasRoot
     }
 
-    fun exec(command: String): String {
+    fun exec(command: String): String = execResult(command).output
+
+    /** Like [exec], but keeps the command's exit code. */
+    fun execResult(command: String): Result {
         val su = findSuPath() ?: throw RootException("No su binary found. Is this device rooted?")
         return execSync(su, command)
     }
@@ -79,14 +85,14 @@ class RootShell(@Suppress("UNUSED_PARAMETER") private val context: Context) {
         cachedRootState = null
     }
 
-    private fun execSync(su: String, command: String): String {
+    private fun execSync(su: String, command: String): Result {
         Log.d(TAG, "su exec: $command")
         val process = ProcessBuilder(su, "-c", command)
             .redirectErrorStream(true)
             .start()
         val output = process.inputStream.bufferedReader().readText()
         process.waitFor()
-        return output
+        return Result(process.exitValue(), output)
     }
 
     class RootException(message: String) : Exception(message)
