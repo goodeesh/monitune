@@ -208,7 +208,10 @@ class MainActivity : FlutterActivity() {
                     // restore may spawn a privileged shell, so keep it off the UI thread.
                     OrientationLock.detachOverlay(this)
                     thread(name = "monitune-orientation-release") {
-                        OrientationLock.restoreRotationSettings(this)
+                        // A quick re-enable must win over the pending restore.
+                        if (!OrientationLock.isEnabled(this)) {
+                            OrientationLock.restoreRotationSettings(this)
+                        }
                     }
                     result.success(true)
                 }
