@@ -362,8 +362,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get displayScaleDensityTitle => '密度随分辨率等比缩放';
 
   @override
-  String get displayScaleDensitySubtitle =>
-      '按与分辨率相同的比例调整密度，界面尺寸保持不变，不会被压缩。需先开启上方开关。';
+  String get displayScaleDensitySubtitle => '按与分辨率相同的比例调整密度，界面尺寸保持不变，不会被压缩。';
 
   @override
   String get displayLauncherSafeMode => '桌面保护模式';
@@ -1197,8 +1196,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get displayScaleDensityTitle => '密度隨解析度等比縮放';
 
   @override
-  String get displayScaleDensitySubtitle =>
-      '按與解析度相同的比例調整密度，介面尺寸保持不變，不會被壓縮。需先開啟上方開關。';
+  String get displayScaleDensitySubtitle => '按與解析度相同的比例調整密度，介面尺寸保持不變，不會被壓縮。';
 
   @override
   String get displayLauncherSafeMode => '桌面保護模式';
