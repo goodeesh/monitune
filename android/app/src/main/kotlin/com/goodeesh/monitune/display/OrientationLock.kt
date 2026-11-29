@@ -36,22 +36,24 @@ object OrientationLock {
      * once, before the first change, through Settings.System when "Modify
      * system settings" is granted, and through the privileged shell otherwise.
      * A lock whose values cannot be read is not applied, so no reset path can
-     * leave the device stuck in landscape.
+     * leave the device stuck in landscape. Returns true when the lock is in
+     * effect.
      */
-    fun applyRotationSettings(context: Context, landscape: Boolean) {
+    fun applyRotationSettings(context: Context, landscape: Boolean): Boolean {
         if (!landscape) {
             restoreRotationSettings(context)
-            return
+            return false
         }
-        try {
+        return try {
             captureRotationSettings(context)
             if (!prefs(context).getBoolean(KEY_APPLIED, false)) {
                 Log.w(TAG, "Rotation lock not applied: the current settings cannot be read")
-                return
+                return false
             }
             writeRotation(context, 0, 1)
         } catch (e: Throwable) {
             Log.w(TAG, "applyRotationSettings failed: ${e.message}")
+            false
         }
     }
 

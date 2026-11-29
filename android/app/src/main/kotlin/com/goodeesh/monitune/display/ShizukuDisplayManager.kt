@@ -367,16 +367,19 @@ object ShizukuDisplayManager {
      * can still put them back.
      */
     private fun applyLandscapeAfterDisplayChange(context: Context) {
-        OrientationLock.applyRotationSettings(context, true)
-        if (hasPrivilegedShell(context)) {
-            // The display reconfiguration clears the display-wide orientation
-            // flags, so re-assert them after the size/density change, not before.
-            setOrientationOverride(context, true)
-            runPrivilegedShell(
-                context,
-                "settings put system accelerometer_rotation 0 && settings put system user_rotation 1",
-            )
-        }
+        val locked = OrientationLock.applyRotationSettings(context, true)
+        if (!hasPrivilegedShell(context)) return
+        // The display reconfiguration clears the display-wide orientation
+        // flags, so re-assert them after the size/density change, not before.
+        setOrientationOverride(context, true)
+        // Only mirror the rotation settings through the shell when the lock
+        // could be captured, so a failure to read the user's values never
+        // leaves an unrecoverable lock behind.
+        if (!locked) return
+        runPrivilegedShell(
+            context,
+            "settings put system accelerometer_rotation 0 && settings put system user_rotation 1",
+        )
     }
 
     fun resetDisplay(context: Context): Boolean {
