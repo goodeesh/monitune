@@ -4,7 +4,7 @@ All notable changes to MoniTune are recorded here. Versions before 1.0.0 were
 development builds published to GitHub Releases; 1.0.0 is the first release
 intended to sit and be used.
 
-## Unreleased
+## 1.3.0
 
 ### Added
 - **Proportional density**: with launcher-safe mode on, density can now follow the
@@ -21,6 +21,8 @@ intended to sit and be used.
   previous values are captured before the lock is applied and restored exactly,
   including when the lock was applied through Shizuku without "Modify system
   settings".
+
+Thanks to @foxsheep for the proportional density mode.
 
 ## 1.2.1
 
