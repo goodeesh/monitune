@@ -15,10 +15,12 @@ intended to sit and be used.
 
 ### Fixed
 - **Rotation lock was not restored**: resetting the display (manually, on
-  disconnect, on exit, or through the safety timeout) now puts back the
-  auto-rotate/user-rotation settings that Force Landscape changed, instead of
-  always leaving auto-rotate on. The previous values are captured before the
-  lock is applied and restored exactly.
+  disconnect, on exit, through the safety timeout, or by applying a profile with
+  Force Landscape off) now puts back the auto-rotate/user-rotation settings that
+  Force Landscape changed, instead of always leaving auto-rotate on. The
+  previous values are captured before the lock is applied and restored exactly,
+  including when the lock was applied through Shizuku without "Modify system
+  settings".
 
 ## 1.2.1
 
