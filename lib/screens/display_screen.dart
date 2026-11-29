@@ -336,24 +336,6 @@ class _DisplayScreenState extends State<DisplayScreen> {
             value: state.launcherSafeDisplay,
             onChanged: state.setLauncherSafeDisplay,
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              context.l10n.displayScaleDensityTitle,
-              style: tokens.bodyMd.copyWith(
-                color: state.launcherSafeDisplay
-                    ? tokens.textPrimary
-                    : tokens.textMuted,
-              ),
-            ),
-            subtitle: Text(
-              context.l10n.displayScaleDensitySubtitle,
-              style: tokens.bodySm,
-            ),
-            value: state.launcherSafeDisplay && state.densityScalesWithResolution,
-            onChanged:
-                state.launcherSafeDisplay ? state.setDensityScalesWithResolution : null,
-          ),
         ],
       ),
     );
