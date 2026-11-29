@@ -46,6 +46,26 @@ object ShizukuDisplayManager {
     var isOrientationOverrideActive: Boolean = false
         private set
 
+    private const val PREFS = "monitune_display"
+    private const val KEY_DISPLAY_ACTIVE = "custom_display_active"
+
+    /**
+     * True when a display override was applied and not reset yet, including
+     * across a process restart: the override survives one, the in-memory flag
+     * does not.
+     */
+    fun wasCustomDisplayActive(context: Context): Boolean =
+        isCustomDisplayActive ||
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_DISPLAY_ACTIVE, false)
+
+    private fun setCustomDisplayActive(context: Context, active: Boolean) {
+        isCustomDisplayActive = active
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_DISPLAY_ACTIVE, active)
+            .apply()
+    }
+
     fun init(onPermissionResult: ((Boolean) -> Unit)? = null) {
         try {
             binderReceivedListener = Shizuku.OnBinderReceivedListener {
@@ -169,7 +189,10 @@ object ShizukuDisplayManager {
                     .roundToInt()
                     .coerceIn(72, 640)
             }
-            else -> calculateDensityDpi(scalePercent)
+            DENSITY_MODE_SCALE -> calculateDensityDpi(scalePercent)
+            // Unknown values (e.g. a stale bridge payload) must not change the
+            // density: leaving it alone is the safe default.
+            else -> null
         }
     }
 
@@ -319,13 +342,15 @@ object ShizukuDisplayManager {
                 // the size/density override and clears the display-wide
                 // orientation flags, so the lock is re-asserted only after the
                 // change has settled.
-                try {
-                    Thread.sleep(500)
-                } catch (_: InterruptedException) {
-                }
+                sleepQuietly(500)
+                applyLandscapeAfterDisplayChange(context)
+            } else {
+                // The profile no longer forces landscape: put the user's own
+                // rotation back instead of leaving a stale lock behind.
+                setOrientationOverride(context, false)
+                OrientationLock.restoreRotationSettings(context)
             }
-            applyLandscapeAfterDisplayChange(context, forceLandscape)
-            isCustomDisplayActive = true
+            setCustomDisplayActive(context, true)
             if (enableWatchdog) {
                 DisplaySafetyWatchdog.notifyDisplayProfileApplied(context)
             }
@@ -341,8 +366,7 @@ object ShizukuDisplayManager {
      * [OrientationLock] captures the user's own values first, so the reset paths
      * can still put them back.
      */
-    private fun applyLandscapeAfterDisplayChange(context: Context, forceLandscape: Boolean) {
-        if (!forceLandscape) return
+    private fun applyLandscapeAfterDisplayChange(context: Context) {
         OrientationLock.applyRotationSettings(context, true)
         if (hasPrivilegedShell(context)) {
             // The display reconfiguration clears the display-wide orientation
@@ -374,7 +398,7 @@ object ShizukuDisplayManager {
         OrientationLock.restoreRotationSettings(context)
         if (success) {
             setOrientationOverride(context, false)
-            isCustomDisplayActive = false
+            setCustomDisplayActive(context, false)
             DisplaySafetyWatchdog.notifyDisplayProfileReset()
         }
         return success
