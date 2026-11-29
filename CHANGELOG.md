@@ -4,6 +4,16 @@ All notable changes to MoniTune are recorded here. Versions before 1.0.0 were
 development builds published to GitHub Releases; 1.0.0 is the first release
 intended to sit and be used.
 
+## 1.3.1
+
+### Fixed
+- **Display resets no longer run on the UI thread**: turning Force Landscape off, a
+  safety-timeout revert and the screen-off revert now do their privileged work in the
+  background, so the interface cannot stall while the rotation settings are written.
+- **Root setups**: a failed `settings put` is reported as a failure instead of success, so
+  a rotation restore that did not happen is retried on the next reset instead of being
+  marked done.
+
 ## 1.3.0
 
 ### Added
