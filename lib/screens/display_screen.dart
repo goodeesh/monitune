@@ -350,7 +350,7 @@ class _DisplayScreenState extends State<DisplayScreen> {
               context.l10n.displayScaleDensitySubtitle,
               style: tokens.bodySm,
             ),
-            value: state.densityScalesWithResolution,
+            value: state.launcherSafeDisplay && state.densityScalesWithResolution,
             onChanged:
                 state.launcherSafeDisplay ? state.setDensityScalesWithResolution : null,
           ),
