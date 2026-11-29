@@ -60,9 +60,9 @@ class MainActivity : FlutterActivity() {
 
     /** Reads the Dart preference `display_auto_reset_on_exit`. */
     private fun shouldResetOnExit(): Boolean = try {
-        ShizukuDisplayManager.isCustomDisplayActive &&
+        ShizukuDisplayManager.wasCustomDisplayActive(this) &&
             getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                .getBoolean("flutter.display_auto_reset_on_exit", false)
+                .getBoolean("flutter.display_auto_reset_on_exit", true)
     } catch (e: Throwable) {
         false
     }
@@ -195,7 +195,10 @@ class MainActivity : FlutterActivity() {
 
                 "startOrientationOverlay" -> {
                     OrientationLock.setEnabled(this, true)
-                    OrientationLock.applyRotationSettings(this, landscape = true)
+                    // May go through the privileged shell, so keep it off the UI thread.
+                    thread(name = "monitune-orientation-lock") {
+                        OrientationLock.applyRotationSettings(this, landscape = true)
+                    }
                     startOverlayService(OrientationOverlayService.ACTION_START)
                     result.success(true)
                 }

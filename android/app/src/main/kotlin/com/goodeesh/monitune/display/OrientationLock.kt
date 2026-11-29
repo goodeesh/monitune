@@ -32,20 +32,24 @@ object OrientationLock {
     }
 
     /**
-     * Persists landscape rotation settings when "Modify system settings" is
-     * granted. The previous values are captured once, before the first change.
+     * Persists landscape rotation settings. The previous values are captured
+     * once, before the first change, through Settings.System when "Modify
+     * system settings" is granted, and through the privileged shell otherwise.
+     * A lock whose values cannot be read is not applied, so no reset path can
+     * leave the device stuck in landscape.
      */
     fun applyRotationSettings(context: Context, landscape: Boolean) {
+        if (!landscape) {
+            restoreRotationSettings(context)
+            return
+        }
         try {
-            if (!Settings.System.canWrite(context)) return
-            val cr = context.contentResolver
-            if (landscape) {
-                captureRotationSettings(context)
-                Settings.System.putInt(cr, Settings.System.ACCELEROMETER_ROTATION, 0)
-                Settings.System.putInt(cr, Settings.System.USER_ROTATION, 1)
-            } else {
-                restoreRotationSettings(context)
+            captureRotationSettings(context)
+            if (!prefs(context).getBoolean(KEY_APPLIED, false)) {
+                Log.w(TAG, "Rotation lock not applied: the current settings cannot be read")
+                return
             }
+            writeRotation(context, 0, 1)
         } catch (e: Throwable) {
             Log.w(TAG, "applyRotationSettings failed: ${e.message}")
         }
@@ -60,15 +64,12 @@ object OrientationLock {
         val p = prefs(context)
         if (!p.getBoolean(KEY_APPLIED, false)) return
         try {
-            if (!Settings.System.canWrite(context)) {
-                Log.w(TAG, "Cannot restore rotation: Modify system settings not granted")
-                return
-            }
-            val cr = context.contentResolver
             val accel = p.getInt(KEY_SAVED_ACCELEROMETER, 1)
             val user = p.getInt(KEY_SAVED_USER_ROTATION, 0)
-            Settings.System.putInt(cr, Settings.System.ACCELEROMETER_ROTATION, accel)
-            Settings.System.putInt(cr, Settings.System.USER_ROTATION, user)
+            if (!writeRotation(context, accel, user)) {
+                Log.w(TAG, "Rotation not restored: no writable settings path")
+                return
+            }
             p.edit()
                 .putBoolean(KEY_APPLIED, false)
                 .remove(KEY_SAVED_ACCELEROMETER)
@@ -83,14 +84,43 @@ object OrientationLock {
     private fun captureRotationSettings(context: Context) {
         val p = prefs(context)
         if (p.getBoolean(KEY_APPLIED, false)) return
-        val cr = context.contentResolver
-        val accel = Settings.System.getInt(cr, Settings.System.ACCELEROMETER_ROTATION, 1)
-        val user = Settings.System.getInt(cr, Settings.System.USER_ROTATION, 0)
+        val (accel, user) = readRotation(context) ?: return
         p.edit()
             .putBoolean(KEY_APPLIED, true)
             .putInt(KEY_SAVED_ACCELEROMETER, accel)
             .putInt(KEY_SAVED_USER_ROTATION, user)
             .apply()
+    }
+
+    /** Reads the rotation settings from the system, or the privileged shell. */
+    private fun readRotation(context: Context): Pair<Int, Int>? {
+        if (Settings.System.canWrite(context)) {
+            val cr = context.contentResolver
+            return Settings.System.getInt(cr, Settings.System.ACCELEROMETER_ROTATION, 1) to
+                Settings.System.getInt(cr, Settings.System.USER_ROTATION, 0)
+        }
+        val accel = shellSetting(context, "accelerometer_rotation") ?: return null
+        val user = shellSetting(context, "user_rotation") ?: return null
+        return accel to user
+    }
+
+    private fun shellSetting(context: Context, name: String): Int? =
+        ShizukuDisplayManager.runPrivilegedShell(context, "settings get system $name")
+            ?.stdout?.trim()?.toIntOrNull()
+
+    /** Writes both rotation values, through Settings.System or the shell. */
+    private fun writeRotation(context: Context, accel: Int, user: Int): Boolean {
+        if (Settings.System.canWrite(context)) {
+            val cr = context.contentResolver
+            Settings.System.putInt(cr, Settings.System.ACCELEROMETER_ROTATION, accel)
+            Settings.System.putInt(cr, Settings.System.USER_ROTATION, user)
+            return true
+        }
+        val result = ShizukuDisplayManager.runPrivilegedShell(
+            context,
+            "settings put system accelerometer_rotation $accel && settings put system user_rotation $user",
+        )
+        return result?.ok == true
     }
 
     /**

@@ -304,7 +304,9 @@ class ExternalDisplayService : Service(), DisplayManager.DisplayListener {
     /** Engages the landscape lock as part of applying the profile. */
     private fun enableOrientationLock() {
         OrientationLock.setEnabled(this, true)
-        OrientationLock.applyRotationSettings(this, true)
+        // The rotation settings are captured and written by applyDisplayProfile,
+        // which runs off the main thread; doing it here would block on the
+        // privileged shell.
         try {
             val intent = Intent(this, OrientationOverlayService::class.java)
                 .setAction(OrientationOverlayService.ACTION_START)
