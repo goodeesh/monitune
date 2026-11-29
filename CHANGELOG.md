@@ -4,6 +4,20 @@ All notable changes to MoniTune are recorded here. Versions before 1.0.0 were
 development builds published to GitHub Releases; 1.0.0 is the first release
 intended to sit and be used.
 
+## 1.3.2
+
+### Removed
+- **Proportional density**: the option could not keep its promise. Any density change
+  makes the HyperOS/MIUI launcher re-validate its icon grid and move icons to another page,
+  even when the UI keeps its exact dp footprint, so the automatic mode is gone.
+  Launcher-safe mode (density untouched) remains the way to keep icons in place; use the UI
+  scale if you want a different density.
+
+### Fixed
+- **Fewer display changes when applying a profile**: the size and density are written in one
+  step instead of going through a temporary intermediate size, so the screen no longer
+  flashes a cramped layout while applying.
+
 ## 1.3.1
 
 ### Fixed

@@ -15,7 +15,6 @@ import com.goodeesh.monitune.privilege.RootShell
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import rikka.shizuku.Shizuku
 import java.io.BufferedReader
-import kotlin.math.roundToInt
 
 /**
  * Privileged display engine.
@@ -152,7 +151,6 @@ object ShizukuDisplayManager {
     /** How the Android UI density follows the resolution. */
     const val DENSITY_MODE_SCALE = "scale"
     const val DENSITY_MODE_KEEP = "keep"
-    const val DENSITY_MODE_PROPORTIONAL = "proportional"
 
     /** Baseline 100% scale = 160 DPI. */
     fun calculateDensityDpi(scalePercent: Int): Int {
@@ -166,11 +164,9 @@ object ShizukuDisplayManager {
      *
      *  - `scale`: 160 DPI at 100%, the desktop-like baseline the slider shows.
      *  - `keep`: no density change (launcher-safe).
-     *  - `proportional`: scale the **current** density by the same factor as the
-     *    resolution, so the UI keeps its dp size (3200x1440 @ 600 -> 1920x1080
-     *    @ 450, and 1920x1080 @ 450 -> 2560x1440 @ 600 again). Both values are
-     *    read from the live display, not from a cached "native" pair: once a
-     *    size/density override is active, the reported mode already reflects it.
+     *
+     * There is no automatic mode: any density change makes the HyperOS/MIUI
+     * launcher re-validate its icon grid and move icons to another page.
      */
     fun resolveDensityDpi(
         context: Context,
@@ -181,60 +177,11 @@ object ShizukuDisplayManager {
     ): Int? {
         return when (densityMode) {
             DENSITY_MODE_KEEP -> null
-            DENSITY_MODE_PROPORTIONAL -> {
-                val currentShort = currentShortSide(context).coerceAtLeast(1)
-                val targetShort = kotlin.math.min(targetLandscapeWidth, targetLandscapeHeight)
-                    .coerceAtLeast(1)
-                (currentDensityDpi(context) * (targetShort.toDouble() / currentShort))
-                    .roundToInt()
-                    .coerceIn(72, 640)
-            }
             DENSITY_MODE_SCALE -> calculateDensityDpi(scalePercent)
             // Unknown values (e.g. a stale bridge payload) must not change the
             // density: leaving it alone is the safe default.
             else -> null
         }
-    }
-
-    /** The density currently in effect, including any `wm density` override. */
-    fun currentDensityDpi(context: Context): Int {
-        val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
-            .defaultDisplay.getRealMetrics(metrics)
-        return if (metrics.densityDpi > 0) metrics.densityDpi else calculateDensityDpi(100)
-    }
-
-    /** The screen's current short side in pixels, including any `wm size` override. */
-    fun currentShortSide(context: Context): Int {
-        val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
-            .defaultDisplay.getRealMetrics(metrics)
-        return kotlin.math.min(metrics.widthPixels, metrics.heightPixels)
-    }
-
-    /**
-     * A size whose dp footprint equals the current one once [density] is
-     * applied: the current size scaled by density/currentDensity.
-     *
-     * The HyperOS/MIUI launcher restarts itself when the density changes and
-     * re-validates its icon grid against the configuration it finds at that
-     * moment. Changing the density at a size that does not preserve the dp
-     * footprint therefore makes it move the icons that no longer fit to the
-     * last page, and persists that move. Changing the density at this size
-     * keeps the grid identical; the final, width-only size change afterwards
-     * does not trigger another validation. Null when the density is unchanged.
-     */
-    private fun dpPreservingSize(context: Context, density: Int): Pair<Int, Int>? {
-        val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
-            .defaultDisplay.getRealMetrics(metrics)
-        if (metrics.densityDpi <= 0 || density == metrics.densityDpi) return null
-        val scale = density.toDouble() / metrics.densityDpi
-        return (metrics.widthPixels * scale).roundToInt() to
-            (metrics.heightPixels * scale).roundToInt()
     }
 
     private fun sleepQuietly(millis: Long) {
@@ -278,8 +225,8 @@ object ShizukuDisplayManager {
      * Applies target resolution and density.
      *
      * @param densityMode how the UI density follows the resolution: keep it
-     *   untouched (launcher-safe), scale it proportionally so the dp size is
-     *   preserved, or use the explicit scale percentage (see [resolveDensityDpi]).
+     *   untouched (launcher-safe) or use the explicit scale percentage (see
+     *   [resolveDensityDpi]).
      */
     fun applyDisplayProfile(
         context: Context,
@@ -292,33 +239,15 @@ object ShizukuDisplayManager {
     ): Boolean {
         val density = resolveDensityDpi(context, scalePercent, densityMode, width, height)
         val wmSizeStr = formatWmSizeForDevice(context, width, height)
-        // HyperOS/MIUI restarts its launcher on every density change and then
-        // re-validates the icon grid at the size it finds. The density is
-        // therefore changed at a size that keeps the current dp footprint, with
-        // the steps spaced out so each configuration change is applied before
-        // the next one — the same timing as doing it by hand.
-        val intermediate = if (density != null) dpPreservingSize(context, density) else null
-        val parts = mutableListOf<String>()
-        if (intermediate != null && density != null) {
-            val midStr = formatWmSizeForDevice(context, intermediate.first, intermediate.second)
-            parts += "wm size $midStr"
-            parts += "sleep 0.6"
-            parts += "wm density $density"
-            parts += "sleep 0.6"
-            if (midStr != wmSizeStr) {
-                parts += "wm size $wmSizeStr"
-            }
+        val cmd = if (density == null) {
+            "wm size $wmSizeStr"
         } else {
-            parts += "wm size $wmSizeStr"
-            if (density != null) {
-                parts += "wm density $density"
-            }
+            "wm size $wmSizeStr && wm density $density"
         }
-        val cmd = parts.joinToString(" && ")
-        val densityLabel = when {
-            density == null -> "(density unchanged — launcher-safe)"
-            densityMode == DENSITY_MODE_PROPORTIONAL -> "(proportional $density DPI)"
-            else -> "@ ${scalePercent}% ($density DPI)"
+        val densityLabel = if (density == null) {
+            "(density unchanged — launcher-safe)"
+        } else {
+            "@ ${scalePercent}% ($density DPI)"
         }
         Log.i(TAG, "Applying display profile: $wmSizeStr $densityLabel, forceLandscape=$forceLandscape")
 
@@ -418,27 +347,13 @@ object ShizukuDisplayManager {
     ): Boolean {
         val density = resolveDensityDpi(context, scalePercent, densityMode, width, height)
         val (naturalW, naturalH) = naturalSizeForDevice(context, width, height)
-        val intermediate = if (density != null) dpPreservingSize(context, density) else null
         val densityLabel = if (density != null) "@ $density DPI" else "(density unchanged — launcher-safe)"
-        Log.i(TAG, "Applying via WMS binder: ${width}x$height (natural ${naturalW}x$naturalH) $densityLabel mid=$intermediate")
-        // See the comment in [applyDisplayProfile]: change the density at a
-        // dp-preserving size, with each step settled before the next one.
-        var okSize: Boolean
-        var okDensity = true
-        if (intermediate != null && density != null) {
-            val (midW, midH) = naturalSizeForDevice(context, intermediate.first, intermediate.second)
-            okSize = callWindowManager("setForcedDisplaySize", 0, midW, midH)
-            sleepQuietly(600)
-            okDensity = callWindowManager("setForcedDisplayDensityForUser", 0, density, currentUserId())
-            sleepQuietly(600)
-            if (midW != naturalW || midH != naturalH) {
-                okSize = callWindowManager("setForcedDisplaySize", 0, naturalW, naturalH)
-            }
+        Log.i(TAG, "Applying via WMS binder: ${width}x$height (natural ${naturalW}x$naturalH) $densityLabel")
+        val okSize = callWindowManager("setForcedDisplaySize", 0, naturalW, naturalH)
+        val okDensity = if (density != null) {
+            callWindowManager("setForcedDisplayDensityForUser", 0, density, currentUserId())
         } else {
-            okSize = callWindowManager("setForcedDisplaySize", 0, naturalW, naturalH)
-            if (density != null) {
-                okDensity = callWindowManager("setForcedDisplayDensityForUser", 0, density, currentUserId())
-            }
+            true
         }
         if (okSize && okDensity) {
             return true
