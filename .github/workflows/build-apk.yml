@@ -4,7 +4,13 @@ on:
   push:
     branches: [ "**" ]
     tags: [ "v*" ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -26,7 +32,11 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          # Pinned to the SDK the project is developed with: current stable (3.50)
+          # requires Android Gradle Plugin 9.1.1 and reports new deprecation infos,
+          # so analyze and the APK build fail on every branch. Bump this together
+          # with the AGP version, deliberately.
+          flutter-version: '3.47.2'
           cache: true
 
       - name: Install Dependencies
