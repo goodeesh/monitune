@@ -506,7 +506,8 @@ object ShizukuDisplayManager {
         val rootShell = RootShell(context)
         if (rootShell.hasRoot()) {
             return try {
-                ShellResult(command, 0, rootShell.exec(command).trim(), "")
+                val result = rootShell.execResult(command)
+                ShellResult(command, result.exitCode, result.output.trim(), "")
             } catch (e: Throwable) {
                 ShellResult(command, -1, "", e.message ?: "root error")
             }
@@ -660,8 +661,7 @@ object ShizukuDisplayManager {
         if (rootShell.hasRoot()) {
             Log.i(TAG, "Executing via Root: $command")
             return try {
-                rootShell.exec(command)
-                true
+                rootShell.execResult(command).exitCode == 0
             } catch (e: Throwable) {
                 Log.e(TAG, "Root execution failed", e)
                 false
