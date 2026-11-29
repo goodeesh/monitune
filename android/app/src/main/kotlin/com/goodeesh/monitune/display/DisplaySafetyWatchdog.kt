@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import kotlin.concurrent.thread
 
 /**
  * Safety net for display changes.
@@ -16,6 +17,10 @@ import android.util.Log
  *    confirm within the timeout.
  *  - If the user turns the screen off, the resolution is reverted so the
  *    device is never left in an unusable state.
+ *
+ * Both reverts run on a worker thread: they touch WindowManager and may spawn
+ * the privileged shell to restore the rotation settings, which must not block
+ * the main looper.
  */
 object DisplaySafetyWatchdog {
     private const val TAG = "DisplaySafetyWatchdog"
@@ -37,14 +42,21 @@ object DisplaySafetyWatchdog {
         cancelCountdownTimer()
     }
 
+    /**
+     * Starts the confirmation countdown. [onTimeout] is invoked on the worker
+     * thread after the reset has been issued, so callers that touch the UI must
+     * post back to the main thread themselves.
+     */
     fun startCountdownTimer(context: Context, durationSeconds: Int = 15, onTimeout: () -> Unit) {
         cancelCountdownTimer()
         val handler = Handler(Looper.getMainLooper())
         countdownHandler = handler
         val runnable = Runnable {
             Log.w(TAG, "Display profile confirmation timed out after ${durationSeconds}s — auto-reverting!")
-            ShizukuDisplayManager.resetDisplay(context)
-            onTimeout()
+            thread(name = "monitune-watchdog-reset") {
+                ShizukuDisplayManager.resetDisplay(context)
+                onTimeout()
+            }
         }
         countdownRunnable = runnable
         handler.postDelayed(runnable, durationSeconds * 1000L)
@@ -81,8 +93,10 @@ object DisplaySafetyWatchdog {
                         }
 
                         Log.i(TAG, "Screen turned off — reverting display for safety")
-                        ctx?.let { OrientationLock.release(it) }
-                        ctx?.let { ShizukuDisplayManager.resetDisplay(it) }
+                        thread(name = "monitune-screen-off-reset") {
+                            ctx?.let { OrientationLock.release(it) }
+                            ctx?.let { ShizukuDisplayManager.resetDisplay(it) }
+                        }
                     }
                 }
             }

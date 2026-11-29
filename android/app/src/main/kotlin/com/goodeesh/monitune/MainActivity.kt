@@ -204,7 +204,12 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "stopOrientationOverlay" -> {
-                    OrientationLock.release(this)
+                    // The pref and the service stop immediately; the rotation
+                    // restore may spawn a privileged shell, so keep it off the UI thread.
+                    OrientationLock.detachOverlay(this)
+                    thread(name = "monitune-orientation-release") {
+                        OrientationLock.restoreRotationSettings(this)
+                    }
                     result.success(true)
                 }
 
